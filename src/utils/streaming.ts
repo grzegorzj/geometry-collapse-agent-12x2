@@ -59,6 +59,11 @@ export function setupSSEHeaders(res: Response): void {
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
+
+  // Send initial comment to establish the connection
+  // This ensures the client knows the stream is active
+  res.write(': SSE connection established\n\n');
+  res.flushHeaders();
 }
 
 /**

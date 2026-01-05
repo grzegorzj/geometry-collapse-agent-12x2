@@ -6,20 +6,37 @@ OpenAI-compatible API powered by Claude Sonnet 4.5 with an agentic loop system f
 
 - **OpenAI-Compatible API**: Implements `/v1/chat/completions` endpoint compatible with OpenAI's chat API
 - **Streaming Support**: Real-time Server-Sent Events (SSE) streaming
-- **Agentic Loop**: Generator and Critique agents work together iteratively
-- **Agent Transparency**: Stream shows internal agent steps and decision-making process
+- **Agentic Loop**: Agent uses internal critique loop for quality refinement
+- **Tool-Based Architecture**: Agent delivers responses via explicit tool calls
+- **Protected System Prompts**: Internal system prompts cannot be overridden via API
 - **Claude Sonnet 4.5**: Powered by Anthropic's latest Claude model
 - **TypeScript**: Full type safety and excellent developer experience
+- **Beautiful Frontend**: Modern chat interface built with Tailwind CSS
 
 ## Architecture
 
-The system uses a two-agent loop:
+The system uses an agentic loop with internal critique:
 
-1. **Generator Agent**: Creates/describes geometric shapes based on user prompts
-2. **Critique Agent**: Reviews generator output and provides feedback
-3. **Loop**: Iterates until critique approves or max iterations reached
+### Agent Flow
 
-All agent steps are streamed to the client in real-time, providing visibility into the thinking process.
+1. **User sends a prompt** (e.g., "Create a blue circle")
+2. **Agent receives the message** and begins internal processing
+3. **Internal Loop** (hidden from user):
+   - Agent creates geometric shape description
+   - Critique agent reviews the work internally
+   - If not approved, critique feedback is sent to agent
+   - Agent refines based on feedback
+   - Loop continues until approved or max iterations
+4. **Agent calls `deliver_final_response` tool** with polished output
+5. **Final response streamed to user**
+
+### Key Design Principles
+
+- **Internal vs. External**: Agent's thinking process is completely internal
+- **Tool-Based Delivery**: Agent must explicitly call a tool to deliver responses
+- **System Prompts Protected**: API doesn't accept system prompts from clients
+- **Clean User Experience**: Users only see the final, polished output
+- **Critique as Guidance**: Critique feedback guides the agent's refinement process
 
 ## Prerequisites
 
@@ -59,9 +76,23 @@ LOG_LEVEL=info
 npm run dev
 ```
 
-The server will start on `http://localhost:3000`
+The server will start on `http://localhost:4200` (or the port specified in your `.env`)
 
-### 4. Test the API
+### 4. Use the Frontend
+
+Open your browser and go to:
+```
+http://localhost:4200
+```
+
+The frontend provides:
+- Beautiful chat interface with Tailwind CSS
+- Real-time streaming responses
+- Example prompts to get started
+- Status indicators
+- Responsive design
+
+### 5. Test the API Directly
 
 Using curl:
 
@@ -107,15 +138,16 @@ geometry-collapse-agent-12x2/
 ├── src/
 │   ├── index.ts                    # Express app entry point
 │   ├── config/
-│   │   └── env.ts                  # Environment configuration
+│   │   ├── env.ts                  # Environment configuration
+│   │   ├── prompts.ts              # Agent system prompts
+│   │   └── tools.ts                # Agent tool definitions
 │   ├── routes/
 │   │   └── chat.ts                 # Chat completions endpoint
 │   ├── services/
 │   │   ├── anthropic.ts            # Claude API wrapper
 │   │   ├── formatConverter.ts      # OpenAI ↔ Anthropic conversion
-│   │   └── agentLoop.ts            # Agent orchestration
+│   │   └── agentLoop.ts            # Agent orchestration with tool use
 │   ├── agents/
-│   │   ├── generator.ts            # Generator agent
 │   │   └── critique.ts             # Critique agent
 │   ├── types/
 │   │   ├── openai.ts               # OpenAI types
@@ -125,6 +157,8 @@ geometry-collapse-agent-12x2/
 │   └── utils/
 │       ├── streaming.ts            # SSE utilities
 │       └── logger.ts               # Winston logger
+├── public/
+│   └── index.html                  # Frontend chat interface
 ├── api/                            # Vercel serverless functions
 │   ├── chat.ts                     # Chat endpoint adapter
 │   └── health.ts                   # Health check

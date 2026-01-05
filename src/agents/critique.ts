@@ -1,6 +1,7 @@
 import { createMessage } from '../services/anthropic.js';
 import { logger } from '../utils/logger.js';
 import { CritiqueResult } from '../types/agent.js';
+import { CRITIQUE_SYSTEM_PROMPT } from '../config/prompts.js';
 
 /**
  * Critique Agent - Reviews generator output and provides feedback
@@ -11,22 +12,8 @@ import { CritiqueResult } from '../types/agent.js';
 export async function runCritique(generatorOutput: string): Promise<CritiqueResult> {
   logger.info('Critique agent started', { outputLength: generatorOutput.length });
 
-  const systemPrompt = `You are a geometry critic and quality reviewer. Your task is to review geometric shape descriptions and provide constructive feedback.
-
-Evaluate the description based on:
-1. Clarity and completeness of the geometric description
-2. Creativity and visual interest
-3. Technical accuracy of geometric concepts
-4. Level of detail provided
-
-Respond with a JSON object in this exact format:
-{
-  "approved": true or false,
-  "feedback": "Brief explanation of your decision",
-  "issues": ["list", "of", "specific", "issues"] or []
-}
-
-Be encouraging but maintain high standards. Approve if the description is clear, creative, and technically sound.`;
+  // Use centralized system prompt
+  const systemPrompt = CRITIQUE_SYSTEM_PROMPT;
 
   const messages = [
     {

@@ -9,18 +9,43 @@ import {
   writeSSE,
   writeSSEDone,
   writeSSEError,
-  formatAgentStatus,
 } from '../utils/streaming.js';
 import { ChatCompletionRequest } from '../types/openai.js';
 
 const router = Router();
 
+// Test SSE endpoint
+router.get('/test-sse', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+
+  res.write(': SSE test started\n\n');
+
+  let count = 0;
+  const interval = setInterval(() => {
+    count++;
+    res.write(`data: Message ${count}\n\n`);
+
+    if (count >= 5) {
+      res.write('data: [DONE]\n\n');
+      res.end();
+      clearInterval(interval);
+    }
+  }, 1000);
+
+  _req.on('close', () => {
+    clearInterval(interval);
+  });
+});
+
 // Request validation schema
+// NOTE: System messages are NOT accepted - the agent uses internal system prompts
 const chatCompletionSchema = z.object({
   model: z.string(),
   messages: z.array(
     z.object({
-      role: z.enum(['system', 'user', 'assistant']),
+      role: z.enum(['user', 'assistant']),
       content: z.string(),
       name: z.string().optional(),
     })
@@ -37,6 +62,10 @@ const chatCompletionSchema = z.object({
  */
 router.post('/completions', async (req: Request, res: Response) => {
   try {
+    // Remove CSP headers that might interfere with SSE
+    res.removeHeader('Content-Security-Policy');
+    res.removeHeader('X-Content-Security-Policy');
+
     // Validate request
     const body = chatCompletionSchema.parse(req.body) as ChatCompletionRequest;
 
@@ -64,51 +93,44 @@ router.post('/completions', async (req: Request, res: Response) => {
     // Setup SSE streaming
     setupSSEHeaders(res);
 
-    // Send initial chunk with role
-    const initialChunk = createSSEChunk('', null, 'assistant');
-    writeSSE(res, initialChunk);
-
-    // Handle client disconnect
-    let clientDisconnected = false;
-    req.on('close', () => {
-      clientDisconnected = true;
-      logger.info('Client disconnected');
-    });
-
     // Run agent loop and stream results
     try {
-      for await (const step of runAgentLoop(userPrompt)) {
-        // Check if client disconnected
-        if (clientDisconnected) {
-          break;
+      let stepCount = 0;
+
+      logger.info('Starting to consume agent loop generator');
+      const generator = runAgentLoop(userPrompt);
+
+      const processNextStep = async (): Promise<void> => {
+        const { value: step, done } = await generator.next();
+
+        if (done) {
+          return;
         }
+
+        stepCount++;
+        logger.info(`Received step ${stepCount} of type: ${step.type}`);
 
         switch (step.type) {
           case 'status': {
-            // Send agent status as a message
-            const statusMessage = formatAgentStatus(
-              step.agent,
-              step.status,
-              step.iteration
-            );
+            // Send status update (optional - can be removed if you don't want any status)
+            const statusMessage = `\n[${step.status}]\n`;
             const chunk = createSSEChunk(statusMessage);
             writeSSE(res, chunk);
             break;
           }
 
           case 'output': {
-            // Stream agent output
+            // This case is no longer used in the new architecture
+            // but keeping it for backwards compatibility
             const chunk = createSSEChunk(step.content);
             writeSSE(res, chunk);
             break;
           }
 
           case 'complete': {
-            // Send completion message
-            const completionMessage = step.approved
-              ? '\n\n✓ Generation complete and approved!'
-              : '\n\n⚠ Maximum iterations reached.';
-            const chunk = createSSEChunk(completionMessage, 'stop');
+            // Stream the final response to the user
+            // Include role in first message
+            const chunk = createSSEChunk(step.finalOutput, 'stop', stepCount === 1 ? 'assistant' : undefined);
             writeSSE(res, chunk);
             break;
           }
@@ -119,21 +141,24 @@ router.post('/completions', async (req: Request, res: Response) => {
             break;
           }
         }
-      }
+
+        // Process next step
+        return processNextStep();
+      };
+
+      await processNextStep();
 
       // Send done marker
       writeSSEDone(res);
       res.end();
     } catch (error) {
       logger.error('Error during agent loop:', error);
-      if (!clientDisconnected) {
-        writeSSEError(
-          res,
-          error instanceof Error ? error.message : 'Unknown error occurred'
-        );
-        writeSSEDone(res);
-        res.end();
-      }
+      writeSSEError(
+        res,
+        error instanceof Error ? error.message : 'Unknown error occurred'
+      );
+      writeSSEDone(res);
+      res.end();
     }
   } catch (error) {
     logger.error('Error in chat completion handler:', error);

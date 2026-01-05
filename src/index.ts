@@ -1,15 +1,29 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { config } from './config/env.js';
 import { logger } from './utils/logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import chatRoutes from './routes/chat.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const app = express();
 
-// Security middleware
-app.use(helmet());
+// Security middleware with CSP adjusted for Tailwind CDN
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.tailwindcss.com"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.tailwindcss.com"],
+      connectSrc: ["'self'", "http://localhost:*"],
+    },
+  },
+}));
 
 // CORS configuration
 app.use(cors({
@@ -25,6 +39,9 @@ app.use((req, _res, next) => {
   logger.info(`${req.method} ${req.path}`);
   next();
 });
+
+// Serve static files from public directory
+app.use(express.static(path.join(__dirname, '../public')));
 
 // Health check endpoint
 app.get('/health', (_req, res) => {
@@ -56,7 +73,9 @@ app.use(errorHandler);
 const server = app.listen(config.PORT, () => {
   logger.info(`🚀 Server running on port ${config.PORT}`);
   logger.info(`📍 Environment: ${config.NODE_ENV}`);
+  logger.info(`🎨 Frontend: http://localhost:${config.PORT}`);
   logger.info(`🔗 Health check: http://localhost:${config.PORT}/health`);
+  logger.info(`📡 API: http://localhost:${config.PORT}/v1/chat/completions`);
 });
 
 // Graceful shutdown

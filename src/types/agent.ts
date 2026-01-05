@@ -8,14 +8,12 @@ export type AgentStep =
 
 export interface AgentStatusStep {
   type: 'status';
-  agent: 'generator' | 'critique';
   status: string;
   iteration?: number;
 }
 
 export interface AgentOutputStep {
   type: 'output';
-  agent: 'generator' | 'critique';
   content: string;
   streaming?: boolean;
 }
@@ -24,13 +22,11 @@ export interface AgentCompleteStep {
   type: 'complete';
   finalOutput: string;
   iterations: number;
-  approved: boolean;
 }
 
 export interface AgentErrorStep {
   type: 'error';
   error: string;
-  agent?: string;
 }
 
 export interface CritiqueResult {
@@ -39,10 +35,31 @@ export interface CritiqueResult {
   issues?: string[];
 }
 
-export interface AgentLoopContext {
-  userPrompt: string;
-  iteration: number;
-  maxIterations: number;
-  generatorOutput?: string;
-  critiqueFeedback?: string;
+// Internal message format for agent conversation
+export interface InternalMessage {
+  role: 'user' | 'assistant';
+  content: string | ToolUseContent[];
+}
+
+export interface ToolUseContent {
+  type: 'tool_use';
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+}
+
+export interface TextContent {
+  type: 'text';
+  text: string;
+}
+
+// Tool definition for delivering final response
+export interface DeliverResponseTool {
+  name: 'deliver_final_response';
+  description: string;
+  input_schema: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required: string[];
+  };
 }
